@@ -1,0 +1,83 @@
+name: Compare check coverage on isolated hosted runners
+on:
+  push:
+    branches: [qualification/phase-2-comparison]
+permissions:
+  contents: read
+jobs:
+  collider:
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [ubuntu-26.04, xcode-27]
+        scope: [full, catalog]
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 15
+    steps:
+      - name: Check out the revision
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Restore the Go toolchain, modules, and build cache
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9  # v6.1.0
+        with:
+          path: |
+            ~/.cache/nucleus/collider/toolchains
+            ~/Library/Caches/Nucleus/Collider/toolchains
+            ~/go/pkg/mod
+            ~/.cache/go-build
+            ~/Library/Caches/go-build
+          key: fork-check-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('collider/go.mod', 'collider/go.sum') }}
+          restore-keys: |
+            fork-check-${{ runner.os }}-${{ runner.arch }}-
+      - name: Report runner
+        run: |
+          swift --version
+          sourcekit-lsp --help-hidden | grep trust || true
+          getconf _NPROCESSORS_ONLN
+      - name: Run role checks
+        run: |
+          if [[ "${{ matrix.scope }}" == full ]]; then
+            tools/collider --go-tool test -race -count=1 ./...
+          else
+            tools/collider --go-tool test -race -count=1 ./internal/catalog
+          fi
+      - name: Verify launcher
+        run: (cd collider/cmd && ../../tools/collider setup)
+  hygiene:
+    strategy:
+      fail-fast: false
+      matrix:
+        scope: [full, swift, go]
+    runs-on: ubuntu-26.04
+    timeout-minutes: 15
+    steps:
+      - name: Check out the revision
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Restore the Go toolchain, modules, and build cache
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9  # v6.1.0
+        with:
+          path: |
+            ~/.cache/nucleus/collider/toolchains
+            ~/Library/Caches/Nucleus/Collider/toolchains
+            ~/go/pkg/mod
+            ~/.cache/go-build
+            ~/Library/Caches/go-build
+          key: fork-check-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('collider/go.mod', 'collider/go.sum') }}
+          restore-keys: |
+            fork-check-${{ runner.os }}-${{ runner.arch }}-
+      - name: Run hygiene checks
+        run: |
+          if [[ "${{ matrix.scope }}" == go ]]; then
+            tools/check-hygiene.sh go skills docs
+          else
+            tools/install-swift-toolchain-linux.sh swift-sdk/toolchain-inputs.json "$RUNNER_TEMP/swift"
+            export PATH="$RUNNER_TEMP/swift/usr/bin:$PATH"
+            if [[ "${{ matrix.scope }}" == swift ]]; then
+              tools/check-hygiene.sh swift docs
+            else
+              tools/check-hygiene.sh
+            fi
+          fi

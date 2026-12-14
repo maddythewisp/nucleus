@@ -136,7 +136,10 @@ func TestCheckoutNavigation(t *testing.T) {
 		for id != "" {
 			reply, err := read(reader)
 			if err != nil {
-				t.Fatalf("%s: %v", method, err)
+				t.Fatalf("%s: %v (context: %v)", method, err, ctx.Err())
+			}
+			if reply.Method != "" {
+				t.Logf("editor: %s %.512s", reply.Method, reply.Params)
 			}
 			if reply.Method != "" && len(reply.ID) > 0 {
 				if err := writer.send(message{JSONRPC: "2.0", ID: reply.ID, Result: json.RawMessage("null")}); err != nil {
