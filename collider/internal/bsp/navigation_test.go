@@ -54,7 +54,9 @@ func TestCheckoutNavigation(t *testing.T) {
 		}
 		return
 	}
-	ctx, cancel := context.WithTimeout(t.Context(), time.Minute)
+	// Bound the whole exchange, including a cold Swift module cache
+	// and indexing alongside the other race-instrumented packages.
+	ctx, cancel := context.WithTimeout(t.Context(), 2*time.Minute)
 	defer cancel()
 	dir := t.TempDir()
 	root, err := filepath.EvalSymlinks(dir)
